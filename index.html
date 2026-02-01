@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Brain Reactor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body {
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#020617;
+  color:white;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:100vh;
+}
+.container {
+  width:90%;
+  max-width:500px;
+  text-align:center;
+}
+button {
+  padding:12px 20px;
+  margin:8px;
+  font-size:16px;
+  border:none;
+  border-radius:12px;
+  cursor:pointer;
+  background:#2563eb;
+  color:white;
+}
+.hidden { display:none; }
+.progress {
+  height:6px;
+  background:#111;
+  border-radius:6px;
+  margin:10px 0;
+}
+.bar {
+  height:100%;
+  width:100%;
+  background:linear-gradient(90deg,#38bdf8,#60a5fa);
+}
+.options {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+.option-btn {
+  padding:14px;
+  border-radius:10px;
+  background:#1e293b;
+  font-size:20px;
+}
+.option-btn.correct { background:#22c55e; }
+.option-btn.wrong { background:#ef4444; }
+.task {
+  font-size:26px;
+  margin:20px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container" id="home">
+  <h1>🧠 Brain Reactor</h1>
+  <button onclick="startSolo()">Solo</button>
+  <button onclick="startFriend()">Friend Mode</button>
+</div>
+
+<div class="container hidden" id="game">
+  <h2 id="playerLabel"></h2>
+  <div id="stats"></div>
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <div class="task" id="task"></div>
+  <div class="options" id="options"></div>
+</div>
+
+<div class="container hidden" id="result">
+  <div id="resultText"></div>
+  <button onclick="goHome()">Home</button>
+</div>
+
+<script>
+// ---------- STATE ----------
+let mode = "";
+let timer;
+let startTime;
+
+let score = 0;
+let correct = 0;
+let total = 0;
+
+let player = 0;
+let playerScore = [0,0];
+let playerCorrect = [0,0];
+let playerTotalTime = [0,0];
+let round = 0;
+const MAX_ROUNDS = 7;
+
+// ---------- TASKS ----------
+function generateTask(){
+  const r = Math.random();
+  if(r < 0.33){
+    let a = Math.floor(Math.random()*9)+1;
+    let b = Math.floor(Math.random()*9)+1;
+    return { q:`${a} + ${b}`, a:a+b };
+  }
+  if(r < 0.66){
+    const c=["RED","BLUE","GREEN"];
+    let t=c[Math.floor(Math.random()*3)];
+    let col=c[Math.floor(Math.random()*3)];
+    return {
+      q:`<span style="color:${col.toLowerCase()}">${t}</span><br>Match?`,
+      a: t===col ? "YES" : "NO"
+    };
+  }
+  const arrows=["⬆️","⬇️","⬅️","➡️"];
+  let pick=arrows[Math.floor(Math.random()*4)];
+  return { q:`Tap ${pick}`, a:pick };
+}
+
+// ---------- SOLO ----------
+function startSolo(){
+  mode="solo";
+  score=correct=total=0;
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  document.getElementById("playerLabel").textContent="Solo Mode";
+  nextSolo();
+}
+
+function nextSolo(){
+  clearInterval(timer);
+  const t = generateTask();
+  showTask(t, (val)=>{
+    if(val!==t.a){
+      endSolo();
+    } else {
+      score+=10;
+      correct++; total++;
+      nextSolo();
+    }
+  }, true);
+}
+
+// ---------- FRIEND ----------
+function startFriend(){
+  mode="friend";
+  player=0;
+  round=0;
+  playerScore=[0,0];
+  playerCorrect=[0,0];
+  playerTotalTime=[0,0];
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  startPlayerTurn();
+}
+
+function startPlayerTurn(){
+  score=correct=total=0;
+  round=0;
+  document.getElementById("playerLabel").textContent=`Player ${player+1}`;
+  nextFriendRound();
+}
+
+function nextFriendRound(){
+  if(round>=MAX_ROUNDS){
+    playerScore[player]=score;
+    playerCorrect[player]=correct;
+    playerTotalTime[player]+=total;
+
+    if(player===0){
+      showCountdown();
+    } else {
+      endFriend();
+    }
+    return;
+  }
+
+  const t = generateTask();
+  showTask(t, (val, time)=>{
+    total+=time;
+    if(val===t.a){
+      score+=10;
+      correct++;
+    }
+    round++;
+    nextFriendRound();
+  }, false);
+}
+
+// ---------- FIXED 5s WAIT ----------
+function showCountdown(){
+  player=1;
+  let sec=5;
+  document.getElementById("task").textContent=`Player 2 starts in ${sec}`;
+  document.getElementById("options").innerHTML="";
+  const cd=setInterval(()=>{
+    sec--;
+    document.getElementById("task").textContent=`Player 2 starts in ${sec}`;
+    if(sec===0){
+      clearInterval(cd);
+      startPlayerTurn();
+    }
+  },1000);
+}
+
+// ---------- RENDER ----------
+function showTask(task, callback, suddenDeath){
+  document.getElementById("task").innerHTML=task.q;
+  const opts=document.getElementById("options");
+  opts.innerHTML="";
+
+  let choices;
+  if(typeof task.a==="number"){
+    choices=[task.a, task.a+1, task.a-1, task.a+2];
+  } else if(task.a==="YES"||task.a==="NO"){
+    choices=["YES","NO"];
+  } else {
+    choices=["⬆️","⬇️","⬅️","➡️"];
+  }
+  choices.sort(()=>Math.random()-0.5);
+
+  startTime=Date.now();
+  startTimer(suddenDeath ? ()=>endSolo() : ()=>callback(null,3000));
+
+  choices.forEach(v=>{
+    const b=document.createElement("button");
+    b.className="option-btn";
+    b.innerHTML=v;
+    b.onclick=()=>{
+      clearInterval(timer);
+      callback(v, Date.now()-startTime);
+    };
+    opts.appendChild(b);
+  });
+}
+
+function startTimer(onFail){
+  let limit=3000;
+  const bar=document.getElementById("bar");
+  timer=setInterval(()=>{
+    let p=1-(Date.now()-startTime)/limit;
+    bar.style.width=(p*100)+"%";
+    if(p<=0){
+      clearInterval(timer);
+      onFail();
+    }
+  },20);
+}
+
+// ---------- END ----------
+function endSolo(){
+  document.getElementById("game").classList.add("hidden");
+  document.getElementById("result").classList.remove("hidden");
+  const acc=Math.round((correct/Math.max(1,total))*100);
+  document.getElementById("resultText").innerHTML=
+    `Game Over<br>Score: ${score}<br>Accuracy: ${acc}%`;
+}
+
+function endFriend(){
+  document.getElementById("game").classList.add("hidden");
+  document.getElementById("result").classList.remove("hidden");
+  let win="Draw";
+  if(playerScore[0]>playerScore[1]) win="Player 1 Wins";
+  else if(playerScore[1]>playerScore[0]) win="Player 2 Wins";
+  document.getElementById("resultText").textContent=win;
+}
+
+function goHome(){
+  document.getElementById("result").classList.add("hidden");
+  document.getElementById("home").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
